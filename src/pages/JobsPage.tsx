@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useToast } from '../contexts/ToastContext';
-import { Card, CardContent, Badge, Button, Modal, Input, Textarea, Select, EmptyState } from '../components/ui';
-import { mockJobs, mockCompanies } from '../utils/mocks';
+import { Card, CardContent, Badge, Button, Modal, Input, Textarea, Select, EmptyState, Skeleton } from '../components/ui';
+import { jobsApi } from '../api/jobs';
 import type { Job, JobStatus } from '../types';
 import { Plus, MapPin, DollarSign, Users, Calendar } from 'lucide-react';
 
@@ -14,7 +14,9 @@ const statusColors: Record<JobStatus, 'emerald' | 'slate' | 'amber' | 'rose'> = 
 
 export function JobsPage() {
   const toast = useToast();
-  const [jobs, setJobs] = useState<Job[]>(mockJobs.filter((j) => j.company_id === '1'));
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [filter, setFilter] = useState<JobStatus | 'all'>('all');
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({
@@ -28,40 +30,93 @@ export function JobsPage() {
     skills: '',
   });
 
+  async function loadJobs() {
+    try {
+      const result = await jobsApi.list();
+      setJobs(result);
+    } catch (err) {
+      toast('Could not load jobs');
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadJobs();
+  }, []);
+
   const filtered = filter === 'all' ? jobs : jobs.filter((j) => j.status === filter);
 
-  const createJob = () => {
-    const newJob: Job = {
-      id: Date.now().toString(),
-      slug: form.title.toLowerCase().replace(/\s+/g, '-'),
-      company_id: '1',
-      created_at: new Date().toISOString().split('T')[0],
-      applications_count: 0,
-      type: 'full_time',
-      status: 'draft',
-      title: form.title,
-      department: form.department,
-      salary_min: Number(form.salary_min),
-      salary_max: Number(form.salary_max),
-      remote: form.remote,
-      experience_level: form.experience_level,
-      description: form.description,
-      skills: form.skills.split(',').map((s) => s.trim()).filter(Boolean),
-    };
-    setJobs([newJob, ...jobs]);
-    setShowModal(false);
-    toast('Job created! It\'s saved as a draft.');
+  const createJob = async () => {
+    if (!form.title.trim()) {
+      toast('Job title is required');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await jobsApi.create({
+        title: form.title,
+        department: form.department,
+        salary_min: Number(form.salary_min) || 0,
+        salary_max: Number(form.salary_max) || 0,
+        experience_level: form.experience_level,
+        type: 'full_time',
+        remote: form.remote,
+        description: form.description,
+        skills: form.skills.split(',').map((s) => s.trim()).filter(Boolean),
+        status: 'draft',
+      });
+      setShowModal(false);
+      setForm({
+        title: '',
+        department: '',
+        salary_min: '',
+        salary_max: '',
+        remote: true,
+        experience_level: 'mid',
+        description: '',
+        skills: '',
+      });
+      toast("Job created! It's saved as a draft.");
+      await loadJobs();
+    } catch (err: any) {
+      toast(err?.message || 'Could not create job');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const publishJob = (id: string) => {
-    setJobs(jobs.map((j) => (j.id === id ? { ...j, status: 'published' as JobStatus } : j)));
-    toast('Job published!');
+  const publishJob = async (id: string) => {
+    try {
+      await jobsApi.publish(id);
+      toast('Job published!');
+      await loadJobs();
+    } catch (err: any) {
+      toast(err?.message || 'Could not publish job');
+    }
   };
 
-  const pauseJob = (id: string) => {
-    setJobs(jobs.map((j) => (j.id === id ? { ...j, status: 'paused' as JobStatus } : j)));
-    toast('Job paused.');
+  const pauseJob = async (id: string) => {
+    try {
+      await jobsApi.pause(id);
+      toast('Job paused.');
+      await loadJobs();
+    } catch (err: any) {
+      toast(err?.message || 'Could not pause job');
+    }
   };
+
+  if (isLoading) {
+    return (
+      <div className="p-6 space-y-4">
+        <Skeleton className="h-10 w-48" />
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-32" />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-5">
@@ -133,7 +188,7 @@ export function JobsPage() {
                     </span>
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
-                      {job.created_at}
+                      {new Date(job.created_at).toLocaleDateString()}
                     </span>
                   </div>
                 </div>
@@ -237,10 +292,12 @@ export function JobsPage() {
             </label>
           </div>
           <div className="flex gap-3 justify-end pt-2">
-            <Button variant="secondary" onClick={() => setShowModal(false)}>
+            <Button variant="secondary" onClick={() => setShowModal(false)} disabled={isSaving}>
               Cancel
             </Button>
-            <Button onClick={createJob}>Create Job</Button>
+            <Button onClick={createJob} disabled={isSaving}>
+              {isSaving ? 'Creating...' : 'Create Job'}
+            </Button>
           </div>
         </div>
       </Modal>

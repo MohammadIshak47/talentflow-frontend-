@@ -7,11 +7,15 @@ import { CheckCircle } from 'lucide-react';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, register } = useAuth();
   const toast = useToast();
 
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('admin@acme.com');
   const [password, setPassword] = useState('password123');
+  const [role, setRole] = useState<'candidate' | 'recruiter'>('candidate');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -25,6 +29,25 @@ export function LoginPage() {
       navigate('/');
     } catch (err) {
       setError('Invalid credentials. Try a demo account below.');
+      setLoading(false);
+    }
+  };
+
+  const handleRegister = async () => {
+    if (!name.trim() || !email.trim() || password.length < 6) {
+      setError('Please fill in your name, email, and a password of at least 6 characters.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      await register({ name, email, password, role });
+      toast('Account created! Welcome to TalentFlow.');
+      navigate('/');
+    } catch (err: any) {
+      setError(err?.message || 'Could not create account. That email may already be registered.');
       setLoading(false);
     }
   };
@@ -81,29 +104,49 @@ export function LoginPage() {
       {/* Right panel */}
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-md">
-          <h2 className="text-2xl font-bold mb-2 text-white">Sign in</h2>
-          <p className="text-sm mb-8 text-slate-400">Welcome back to TalentFlow.</p>
+          <h2 className="text-2xl font-bold mb-2 text-white">
+            {mode === 'signin' ? 'Sign in' : 'Create your account'}
+          </h2>
+          <p className="text-sm mb-8 text-slate-400">
+            {mode === 'signin' ? 'Welcome back to TalentFlow.' : 'Join TalentFlow as a candidate or recruiter.'}
+          </p>
 
-          <div className="mb-4 p-3 rounded-xl bg-[#1e1e2a] border border-[#2d2d3f]">
-            <p className="text-xs mb-2 text-slate-500">Quick demo access:</p>
-            <div className="flex gap-2 flex-wrap">
-              {demoAccounts.map((a) => (
-                <button
-                  key={a.email}
-                  className="px-3 py-1.5 text-xs rounded-lg bg-[#17171f] border border-[#2d2d3f] text-slate-300
-                    hover:bg-[#252535] hover:border-[#3a3a50] transition-all"
-                  onClick={() => {
-                    setEmail(a.email);
-                    setPassword('password123');
-                  }}
-                >
-                  {a.label}
-                </button>
-              ))}
+          {mode === 'signin' && (
+            <div className="mb-4 p-3 rounded-xl bg-[#1e1e2a] border border-[#2d2d3f]">
+              <p className="text-xs mb-2 text-slate-500">Quick demo access:</p>
+              <div className="flex gap-2 flex-wrap">
+                {demoAccounts.map((a) => (
+                  <button
+                    key={a.email}
+                    className="px-3 py-1.5 text-xs rounded-lg bg-[#17171f] border border-[#2d2d3f] text-slate-300
+                      hover:bg-[#252535] hover:border-[#3a3a50] transition-all"
+                    onClick={() => {
+                      setEmail(a.email);
+                      setPassword('password123');
+                    }}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="space-y-4">
+            {mode === 'signup' && (
+              <div>
+                <label className="text-sm font-medium block mb-2 text-slate-300">Full name</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Jane Doe"
+                  className="w-full px-3 py-2 rounded-lg bg-[#1e1e2a] border border-[#2d2d3f] text-sm text-white
+                    placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+            )}
+
             <div>
               <label className="text-sm font-medium block mb-2 text-slate-300">Email</label>
               <input
@@ -121,22 +164,60 @@ export function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 8 characters"
+                placeholder="Min 6 characters"
                 className="w-full px-3 py-2 rounded-lg bg-[#1e1e2a] border border-[#2d2d3f] text-sm text-white
                   placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
 
+            {mode === 'signup' && (
+              <div>
+                <label className="text-sm font-medium block mb-2 text-slate-300">I am a...</label>
+                <div className="flex gap-2">
+                  {(['candidate', 'recruiter'] as const).map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => setRole(r)}
+                      className={`flex-1 px-3 py-2 rounded-lg text-sm border transition-all ${
+                        role === r
+                          ? 'bg-indigo-500/15 border-indigo-500 text-indigo-300'
+                          : 'bg-[#1e1e2a] border-[#2d2d3f] text-slate-400'
+                      }`}
+                    >
+                      {r === 'candidate' ? 'Candidate' : 'Recruiter / Company'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {error && <p className="text-sm text-rose-400">{error}</p>}
 
-            <Button className="w-full" onClick={handleLogin} loading={loading}>
-              {loading ? 'Signing in...' : 'Sign in'}
+            <Button
+              className="w-full"
+              onClick={mode === 'signin' ? handleLogin : handleRegister}
+              loading={loading}
+            >
+              {loading
+                ? mode === 'signin'
+                  ? 'Signing in...'
+                  : 'Creating account...'
+                : mode === 'signin'
+                ? 'Sign in'
+                : 'Create account'}
             </Button>
           </div>
 
           <div className="flex gap-4 mt-6 text-sm text-slate-500">
-            <button className="hover:text-indigo-400 transition-colors">Create account</button>
-            <button className="hover:text-indigo-400 transition-colors">Forgot password?</button>
+            <button
+              className="hover:text-indigo-400 transition-colors"
+              onClick={() => {
+                setMode(mode === 'signin' ? 'signup' : 'signin');
+                setError('');
+              }}
+            >
+              {mode === 'signin' ? 'Create account' : 'Already have an account? Sign in'}
+            </button>
           </div>
         </div>
       </div>
